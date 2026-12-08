@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Cursed League</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap">
+<style>
+  :root{--bg:#e9edf2;--panel:#fff;--ink:#14213d;--muted:#5b667a;--line:#cfd6e0;--accent:#2f5bea;--ok:#1b7f4b;--err:#b3261e}
+  @media (prefers-color-scheme:dark){:root{--bg:#10151f;--panel:#1a2130;--ink:#e8ecf4;--muted:#9aa5ba;--line:#2c364a;--accent:#7b9bff;--ok:#5fd394;--err:#ff8a80}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Sora,system-ui,sans-serif;min-height:100vh;display:grid;place-items:start center;padding:24px}
+  main{width:100%;max-width:640px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:24px}
+  h1{font-size:1.4rem;margin:0 0 4px} h3{font-size:1.05rem;margin:28px 0 10px}
+  p{margin:0 0 16px;color:var(--muted)}
+  button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:8px 16px;background:var(--accent);color:#fff;cursor:pointer}
+  button:disabled{opacity:.55;cursor:wait}
+  button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+  .secondary{background:transparent;color:var(--ink);border:1px solid var(--line)}
+  nav{display:flex;gap:6px;border-bottom:1px solid var(--line);margin:0 0 20px}
+  nav button{background:none;color:var(--muted);border-radius:8px 8px 0 0;padding:10px 16px}
+  nav button[aria-selected=true]{color:var(--ink);box-shadow:inset 0 -3px var(--accent)}
+  .who{display:flex;gap:16px;align-items:center;margin-bottom:20px}
+  .who img{width:72px;height:72px;border-radius:50%;background:var(--line)}
+  .who h2{margin:0;font-size:1.2rem}
+  dl{margin:0 0 20px;display:grid;grid-template-columns:auto 1fr;gap:10px 16px}
+  dt{color:var(--muted)} dd{margin:0}
+  .roles{display:flex;flex-wrap:wrap;gap:6px}
+  .role{font-size:.85rem;padding:2px 10px;border-radius:99px;border:1px solid var(--line)}
+  .role i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .item{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+  .item img{width:36px;height:36px;border-radius:50%;background:var(--line)}
+  .item .grow{flex:1;min-width:0} .item small{display:block;color:var(--muted)}
+  .stats{display:flex;gap:28px;margin-bottom:8px}
+  .stats b{display:block;font-size:1.6rem;line-height:1.2} .stats span{color:var(--muted);font-size:.9rem}
+  .badge{font-weight:700;width:28px;text-align:center}
+  .empty{color:var(--muted);padding:10px 0}
+  #msg{margin-top:16px;min-height:1.5em}
+  .ok{color:var(--ok)} .err{color:var(--err)}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <section id="out" hidden>
+    <h1>Cursed League</h1>
+    <p>Log in with Discord to continue.</p>
+    <button id="login">Log in with Discord</button>
+  </section>
+
+  <section id="app" hidden>
+    <nav role="tablist">
+      <button role="tab" id="nav-profile">Profile</button>
+      <button role="tab" id="nav-challenges">Challenges</button>
+      <button role="tab" id="nav-mod" hidden>Moderation</button>
+    </nav>
+
+    <div id="tab-profile">
+      <div class="who">
+        <img id="avatar" alt="Your Discord avatar">
+        <div><h2 id="name"></h2><div id="tag" style="color:var(--muted)"></div></div>
+      </div>
+      <dl>
+        <dt>Roblox</dt><dd id="roblox">Loading…</dd>
+        <dt>Roles</dt><dd><div class="roles" id="roles"></div></dd>
+        <dt>Challenges</dt><dd id="listedText"></dd>
+      </dl>
+      <div class="row">
+        <button id="toggle" class="secondary">Opt out of challenges</button>
+        <button id="logout" class="secondary">Log out</button>
+      </div>
+    </div>
+
+    <div id="tab-challenges" hidden>
+      <h3 style="margin-top:0">Players you can challenge</h3>
+      <div id="list"></div>
+      <h3>Active challenges</h3>
+      <div id="active"></div>
+      <h3>Match history</h3>
+      <div class="stats" id="stats"></div>
+      <div id="history"></div>
+    </div>
+
+    <div id="tab-mod" hidden>
+      <h3 style="margin-top:0">Moderation panel</h3>
+      <p>Nothing here yet.</p>
+    </div>
+
+    <div id="msg" role="status"></div>
+  </section>
+
+  <p id="boot">Loading…</p>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+  // ---- Paste your publishable key (sb_publishable_...) below ----
+  const SUPABASE_URL = "https://roouyqjxjfoxhkhkgjls.supabase.co";
+  const SUPABASE_ANON_KEY = "PASTE-YOUR-PUBLISHABLE-KEY";
+  // ----------------------------------------------------------------
+
+  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const $ = id => document.getElementById(id);
+  const say = (t, cls) => { $("msg").textContent = t; $("msg").className = cls || ""; };
+  // Builds elements with textContent only, so player names can never inject HTML.
+  const h = (tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) k.startsWith("on") ? e[k] = v : e.setAttribute(k, v);
+    e.append(...kids.filter(k => k != null));
+    return e;
+  };
+  const empty = t => h("div", { class: "empty" }, t);
+
+  async function call(action, extra = {}) {
+    const { data, error } = await sb.functions.invoke("league", { body: { action, ...extra } });
+    if (error) {
+      let d = error.message;
+      try { d = (await error.context.json()).error || d; } catch (_) {}
+      throw new Error(d);
+    }
+    return data;
+  }
+
+  let profile = {};
+
+  function show(tab) {
+    for (const t of ["profile", "challenges", "mod"]) {
+      $("tab-" + t).hidden = t !== tab;
+      $("nav-" + t).setAttribute("aria-selected", t === tab);
+    }
+    say("");
+    if (tab === "challenges") loadChallenges();
+  }
+
+  function renderListed() {
+    $("listedText").textContent = profile.listed ? "Listed. Others can challenge you." : "Unlisted. Nobody can challenge you.";
+    $("toggle").textContent = profile.listed ? "Opt out of challenges" : "Opt back in";
+  }
+
+  async function loadChallenges() {
+    try {
+      const [l, c, hist] = await Promise.all([call("list"), call("challenges"), call("history")]);
+
+      $("list").replaceChildren(...(l.players.length ? l.players.map(p => {
+        const btn = h("button", { onclick: () => challenge(p, btn) }, "Challenge");
+        return h("div", { class: "item" },
+          h("img", { src: p.avatar_url || "", alt: "" }),
+          h("div", { class: "grow" }, p.display_name || "Player", h("small", {}, p.roblox_name || "No Roblox linked")),
+          btn);
+      }) : [empty("Nobody else is listed yet.")]));
+
+      $("active").replaceChildren(...(c.active.length ? c.active.map(a => {
+        const row = h("div", { class: "item" },
+          h("div", { class: "grow" }, `${a.challenger_name} vs ${a.challenged_name}`, h("small", {}, "#" + a.channel_name)));
+        if (c.canRecord) for (const [id, name] of [[a.challenger_id, a.challenger_name], [a.challenged_id, a.challenged_name]]) {
+          const b = h("button", { class: "secondary", onclick: async () => {
+            b.disabled = true;
+            try { await call("result", { id: a.id, winner: id }); loadChallenges(); } catch (e) { say(e.message, "err"); b.disabled = false; }
+          } }, `${name} won`);
+          row.append(b);
+        }
+        return row;
+      }) : [empty("No active challenges.")]));
+
+      $("stats").replaceChildren(
+        ...[["Won", hist.wins], ["Lost", hist.losses], ["Win rate", hist.pct + "%"]].map(([k, v]) => h("div", {}, h("b", {}, String(v)), h("span", {}, k))));
+      $("history").replaceChildren(...(hist.matches.length ? hist.matches.map(m =>
+        h("div", { class: "item" },
+          h("span", { class: "badge " + (m.result === "W" ? "ok" : "err") }, m.result),
+          h("div", { class: "grow" }, "vs " + m.opponent),
+          h("small", {}, new Date(m.created_at).toLocaleDateString()))) : [empty("No finished matches yet.")]));
+    } catch (e) { say(e.message, "err"); }
+  }
+
+  async function challenge(p, btn) {
+    btn.disabled = true; say("Creating ticket…");
+    try {
+      const r = await call("challenge", { target: p.discord_id });
+      say(`Created #${r.channelName}. Check Discord.`, "ok");
+      loadChallenges();
+    } catch (e) { say(e.message, "err"); btn.disabled = false; }
+  }
+
+  async function init() {
+    const { data: { session } } = await sb.auth.getSession();
+    $("boot").hidden = true;
+    if (!session) { $("out").hidden = false; return; }
+
+    $("app").hidden = false;
+    const m = session.user.user_metadata || {};
+    $("avatar").src = m.avatar_url || "";
+    $("name").textContent = m.full_name || m.name || "Discord user";
+    $("tag").textContent = m.name ? "@" + m.name.replace(/#0$/, "") : "";
+    for (const t of ["profile", "challenges", "mod"]) $("nav-" + t).onclick = () => show(t);
+    show("profile");
+
+    try {
+      profile = await call("me");
+      $("name").textContent = profile.displayName;
+      $("roblox").textContent = profile.roblox ? `${profile.roblox.name} (ID ${profile.roblox.id})` : "No linked account found. Verify with Bloxlink in the server.";
+      $("roles").replaceChildren(...(profile.roles.length ? profile.roles.map(r => {
+        const dot = h("i", {});
+        dot.style.background = r.color ? "#" + r.color.toString(16).padStart(6, "0") : "var(--muted)";
+        return h("span", { class: "role" }, dot, r.name);
+      }) : [h("span", {}, "No roles")]));
+      $("nav-mod").hidden = !profile.isMod;
+      renderListed();
+    } catch (e) { $("roblox").textContent = "-"; say(e.message, "err"); }
+  }
+
+  $("login").onclick = () => sb.auth.signInWithOAuth({ provider: "discord", options: { redirectTo: location.origin + location.pathname } });
+  $("logout").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+  $("toggle").onclick = async () => {
+    $("toggle").disabled = true;
+    try { profile.listed = (await call("set-listed", { listed: !profile.listed })).listed; renderListed(); }
+    catch (e) { say(e.message, "err"); }
+    $("toggle").disabled = false;
+  };
+
+  init();
+</script>
+</body>
+</html>
